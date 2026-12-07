@@ -1,0 +1,42 @@
+name: Compare SDK tests
+on:
+  push:
+    branches: [verify/combined-sdk-dec7]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: ['d8138b501a755f662a024f7e8eb879613eabf1d3', '5efc93a2365d851f3259cabea8fcf60605228789']
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: hy_memory_test
+          POSTGRES_USER: hy_memory
+          POSTGRES_PASSWORD: hy_memory_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hy_memory -d hy_memory_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HY_MEMORY_TEST_POSTGRES_DSN: postgresql://hy_memory:hy_memory_test@localhost:5432/hy_memory_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --extra dev --extra faiss --extra qdrant --extra postgres
+      - name: Test Chroma content updates with an isolated HTTP server
+        run: uv run pytest tests/test_chroma_content_update.py -q -o log_cli=false -m "integration or not integration"
+      - run: uv run pytest tests/ -q -o log_cli=false
