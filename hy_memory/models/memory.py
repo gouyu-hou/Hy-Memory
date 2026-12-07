@@ -18,6 +18,15 @@ from datetime import datetime
 import uuid
 
 
+def normalize_memory_tags(value: Any) -> List[str]:
+    """Treat a scalar tag from an extraction result as one tag."""
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, (list, tuple, set)):
+        return list(value)
+    return []
+
+
 # ============================================================
 # 枚举类型
 # ============================================================
@@ -479,13 +488,19 @@ class MemoryNode:
         def parse_dt(v):
             if v is None:
                 return None
-            if isinstance(v, datetime):
-                return v
-            if isinstance(v, (int, float)):
-                return datetime.fromtimestamp(v)
-            if isinstance(v, str):
-                return datetime.fromisoformat(v)
-            return None
+            try:
+                if isinstance(v, datetime):
+                    return v
+                if isinstance(v, (int, float)):
+                    return datetime.fromtimestamp(v)
+                if isinstance(v, str):
+                    return datetime.fromisoformat(v)
+                return None
+            except (ValueError, TypeError, OSError, OverflowError):
+                # 脏 payload（外部导入/手工写入的坏字符串、超范围 epoch）降级 None，
+                # 与 _parse_dt / _collect_intentions / _epoch_seconds 的容错口径一致，
+                # 不让一条坏值打挂整批反序列化。
+                return None
 
         def parse_enum(enum_cls, v, default):
             if v is None:
@@ -496,6 +511,19 @@ class MemoryNode:
                 return enum_cls(v)
             except (ValueError, KeyError):
                 return default
+
+        def parse_layer(v):
+            # 已存储的 payload 可能带 v1/v2 旧编号（如 l6_identity），
+            # from_string 负责把它们映射到重编号后的层；直接用枚举值匹配会
+            # 落回默认层，把老数据静默降级成 L1 RAW。
+            if v is None:
+                return MemoryLayer.L1_RAW
+            if isinstance(v, MemoryLayer):
+                return v
+            try:
+                return MemoryLayer.from_string(str(v))
+            except (ValueError, KeyError):
+                return MemoryLayer.L1_RAW
 
         meta_tags_raw = data.get("meta_tags", [])
         meta_tags = []
@@ -516,7 +544,7 @@ class MemoryNode:
             source=data.get("source", "default") or "default",
             episode_id=data.get("episode_id", "") or "",
             owner=data.get("owner") or None,
-            layer=parse_enum(MemoryLayer, data.get("layer"), MemoryLayer.L1_RAW),
+            layer=parse_layer(data.get("layer")),
             content=data.get("content", ""),
             # memory_at: 优先读 memory_at，兼容旧 key created_at
             memory_at=parse_dt(data.get("memory_at") or data.get("created_at")),
@@ -637,13 +665,19 @@ class SchemaNode(MemoryNode):
         def parse_dt(v):
             if v is None:
                 return None
-            if isinstance(v, datetime):
-                return v
-            if isinstance(v, (int, float)):
-                return datetime.fromtimestamp(v)
-            if isinstance(v, str):
-                return datetime.fromisoformat(v)
-            return None
+            try:
+                if isinstance(v, datetime):
+                    return v
+                if isinstance(v, (int, float)):
+                    return datetime.fromtimestamp(v)
+                if isinstance(v, str):
+                    return datetime.fromisoformat(v)
+                return None
+            except (ValueError, TypeError, OSError, OverflowError):
+                # 脏 payload（外部导入/手工写入的坏字符串、超范围 epoch）降级 None，
+                # 与 _parse_dt / _collect_intentions / _epoch_seconds 的容错口径一致，
+                # 不让一条坏值打挂整批反序列化。
+                return None
         schema_status = SchemaStatus.FORMING
         if data.get("schema_status"):
             try:
@@ -712,13 +746,19 @@ class IntentionNode(MemoryNode):
         def parse_dt(v):
             if v is None:
                 return None
-            if isinstance(v, datetime):
-                return v
-            if isinstance(v, (int, float)):
-                return datetime.fromtimestamp(v)
-            if isinstance(v, str):
-                return datetime.fromisoformat(v)
-            return None
+            try:
+                if isinstance(v, datetime):
+                    return v
+                if isinstance(v, (int, float)):
+                    return datetime.fromtimestamp(v)
+                if isinstance(v, str):
+                    return datetime.fromisoformat(v)
+                return None
+            except (ValueError, TypeError, OSError, OverflowError):
+                # 脏 payload（外部导入/手工写入的坏字符串、超范围 epoch）降级 None，
+                # 与 _parse_dt / _collect_intentions / _epoch_seconds 的容错口径一致，
+                # 不让一条坏值打挂整批反序列化。
+                return None
         trigger_type = TriggerType.EVENT_BASED
         if data.get("trigger_type"):
             try:
@@ -802,13 +842,19 @@ class KnowledgeGap:
         def parse_dt(v):
             if v is None:
                 return None
-            if isinstance(v, datetime):
-                return v
-            if isinstance(v, (int, float)):
-                return datetime.fromtimestamp(v)
-            if isinstance(v, str):
-                return datetime.fromisoformat(v)
-            return None
+            try:
+                if isinstance(v, datetime):
+                    return v
+                if isinstance(v, (int, float)):
+                    return datetime.fromtimestamp(v)
+                if isinstance(v, str):
+                    return datetime.fromisoformat(v)
+                return None
+            except (ValueError, TypeError, OSError, OverflowError):
+                # 脏 payload（外部导入/手工写入的坏字符串、超范围 epoch）降级 None，
+                # 与 _parse_dt / _collect_intentions / _epoch_seconds 的容错口径一致，
+                # 不让一条坏值打挂整批反序列化。
+                return None
         gap_type = GapType.PROFILE_INCOMPLETE
         if data.get("gap_type"):
             try:
@@ -857,13 +903,19 @@ class LifeStage:
         def parse_dt(v):
             if v is None:
                 return None
-            if isinstance(v, datetime):
-                return v
-            if isinstance(v, (int, float)):
-                return datetime.fromtimestamp(v)
-            if isinstance(v, str):
-                return datetime.fromisoformat(v)
-            return None
+            try:
+                if isinstance(v, datetime):
+                    return v
+                if isinstance(v, (int, float)):
+                    return datetime.fromtimestamp(v)
+                if isinstance(v, str):
+                    return datetime.fromisoformat(v)
+                return None
+            except (ValueError, TypeError, OSError, OverflowError):
+                # 脏 payload（外部导入/手工写入的坏字符串、超范围 epoch）降级 None，
+                # 与 _parse_dt / _collect_intentions / _epoch_seconds 的容错口径一致，
+                # 不让一条坏值打挂整批反序列化。
+                return None
         return cls(
             name=data.get("name", ""),
             start_time=parse_dt(data.get("start_time")),
@@ -903,13 +955,19 @@ class TemporalEvent:
         def parse_dt(v):
             if v is None:
                 return None
-            if isinstance(v, datetime):
-                return v
-            if isinstance(v, (int, float)):
-                return datetime.fromtimestamp(v)
-            if isinstance(v, str):
-                return datetime.fromisoformat(v)
-            return None
+            try:
+                if isinstance(v, datetime):
+                    return v
+                if isinstance(v, (int, float)):
+                    return datetime.fromtimestamp(v)
+                if isinstance(v, str):
+                    return datetime.fromisoformat(v)
+                return None
+            except (ValueError, TypeError, OSError, OverflowError):
+                # 脏 payload（外部导入/手工写入的坏字符串、超范围 epoch）降级 None，
+                # 与 _parse_dt / _collect_intentions / _epoch_seconds 的容错口径一致，
+                # 不让一条坏值打挂整批反序列化。
+                return None
         return cls(
             event_id=data.get("event_id", ""),
             event_description=data.get("event_description", ""),
@@ -1199,13 +1257,16 @@ class MemoryMetadata:
         def parse_datetime(value):
             if value is None:
                 return None
-            if isinstance(value, datetime):
-                return value
-            if isinstance(value, (int, float)):
-                return datetime.fromtimestamp(value)
-            if isinstance(value, str):
-                return datetime.fromisoformat(value)
-            return None
+            try:
+                if isinstance(value, datetime):
+                    return value
+                if isinstance(value, (int, float)):
+                    return datetime.fromtimestamp(value)
+                if isinstance(value, str):
+                    return datetime.fromisoformat(value)
+                return None
+            except (ValueError, TypeError, OSError, OverflowError):
+                return None
 
         layer = data.get("layer", MemoryLayer.L1_RAW)
         if isinstance(layer, str):
